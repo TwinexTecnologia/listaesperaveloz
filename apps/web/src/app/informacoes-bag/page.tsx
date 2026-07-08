@@ -283,6 +283,10 @@ async function fetchTenantRowsByDateRange<T>(
       .range(from, from + SUPABASE_PAGE_SIZE - 1);
 
     if (error) {
+      if (isCompanyAccessSchemaMissing(error)) {
+        return [];
+      }
+
       throw new Error(error.message);
     }
 
@@ -1650,6 +1654,29 @@ type EntregadoresAnalyticsPayload = {
   notificationCaaHighCount: number;
 };
 
+function createEmptyEntregadoresAnalytics(latestPerformanceDate: string | null): EntregadoresAnalyticsPayload {
+  return {
+    foundationReady: true,
+    latestPerformanceDate,
+    couriersWithInsights: [],
+    couriersRunningOnLatestDate: 0,
+    couriersRunningLast15Days: 0,
+    dashboardCouriersRunningInRange: 0,
+    dashboardCouriersInactiveInRange: 0,
+    dashboardGoodCandidates: 0,
+    dashboardAttentionCount: 0,
+    activityTrend: [],
+    tshTrend: [],
+    arTrend: [],
+    caaTrend: [],
+    overtimeTrend: [],
+    recentNotifications: [],
+    notificationCriticalCount: 0,
+    notificationArZeroCount: 0,
+    notificationCaaHighCount: 0,
+  };
+}
+
 function getCacheKeyPart(value: string | null | undefined) {
   return normalizeSearchValue(value || "") || "all";
 }
@@ -1663,6 +1690,10 @@ async function getLatestPerformanceDateFromTable(table: string, tenantId: string
     .limit(1);
 
   if (error) {
+    if (isCompanyAccessSchemaMissing(error)) {
+      return null;
+    }
+
     throw new Error(error.message);
   }
 
@@ -2044,7 +2075,9 @@ async function EntregadoresContent({
   )
     ? (rawRankingOrder as RankingOrder)
     : "melhor_pior";
-  const defaultDashboardStart = latestPerformanceDate ? getStartOfMonthIsoDate(latestPerformanceDate) : "";
+  const defaultDashboardStart = latestPerformanceDate
+    ? subtractDaysFromIsoDate(latestPerformanceDate, 13)
+    : "";
   const defaultDashboardEnd = latestPerformanceDate || "";
   const selectedDashboardStart =
     rawDataInicio && (!defaultDashboardEnd || rawDataInicio <= defaultDashboardEnd)
@@ -2064,13 +2097,20 @@ async function EntregadoresContent({
     (value) => normalizeSearchValue(value) === normalizeSearchValue(rawHotZone),
   ) || "";
   const needsContextPerformances = Boolean(selectedHotZone) || Boolean(selectedTurno);
-  const analytics = await getCachedEntregadoresAnalytics(
-    tenantId,
-    selectedDashboardStart,
-    selectedDashboardEnd,
-    needsContextPerformances,
-    showPerformanceView,
-  );
+  let analyticsErrorMessage = "";
+  let analytics = createEmptyEntregadoresAnalytics(latestPerformanceDate);
+
+  try {
+    analytics = await getCachedEntregadoresAnalytics(
+      tenantId,
+      selectedDashboardStart,
+      selectedDashboardEnd,
+      needsContextPerformances,
+      showPerformanceView,
+    );
+  } catch (error) {
+    analyticsErrorMessage = error instanceof Error ? error.message : "Nao foi possivel carregar a analise.";
+  }
   const foundationReadyWithCouriers = foundationReady && analytics.foundationReady;
   const couriersWithInsights = analytics.couriersWithInsights;
   const totalRegisteredCouriers = couriersWithInsights.length;
@@ -2207,6 +2247,15 @@ async function EntregadoresContent({
               </span>
             ))}
           </div>
+
+          {analyticsErrorMessage ? (
+            <article className="platform-note">
+              <strong>Analise parcial da base</strong>
+              <p>
+                A tela abriu em modo seguro porque a leitura de performance falhou: {analyticsErrorMessage}
+              </p>
+            </article>
+          ) : null}
         </section>
 
         <section className="panel">

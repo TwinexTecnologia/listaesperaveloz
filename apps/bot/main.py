@@ -53,7 +53,8 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 PRACAS = {
     "chapada": "Chapada",
     "ponta_negra": "Ponta Negra",
-    "santa_etelvina": "Santa Etelvina",
+    "centro": "Centro",
+    "cidade_nova": "Cidade Nova",
     "tancredo_neves": "Tancredo Neves",
 }
 
@@ -152,7 +153,8 @@ def deep_link(praca_slug: str) -> str:
 def group_links_message() -> str:
     return (
         "Links prontos para fixar nos grupos:\n\n"
-        f"Santa Etelvina\n{deep_link('santa_etelvina')}\n\n"
+        f"Centro\n{deep_link('centro')}\n\n"
+        f"Cidade Nova\n{deep_link('cidade_nova')}\n\n"
         f"Ponta Negra\n{deep_link('ponta_negra')}\n\n"
         f"Tancredo Neves\n{deep_link('tancredo_neves')}\n\n"
         f"Chapada\n{deep_link('chapada')}"
