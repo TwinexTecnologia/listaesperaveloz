@@ -1,7 +1,8 @@
 export const PRACAS = [
   "Chapada",
   "Ponta Negra",
-  "Santa Etelvina",
+  "Centro",
+  "Cidade Nova",
   "Tancredo Neves",
 ] as const;
 

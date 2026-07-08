@@ -1,5 +1,6 @@
 import { UsedToggleForm } from "@/components/used-toggle-form";
 import type { WaitlistRequest } from "@/lib/types";
+import { PRACAS } from "@/lib/waitlist-constants";
 
 const horarioOrder: Record<string, number> = {
   "Almoço": 1,
@@ -7,7 +8,7 @@ const horarioOrder: Record<string, number> = {
   Jantar: 3,
 };
 
-const pracaOrder = ["Chapada", "Ponta Negra", "Santa Etelvina", "Tancredo Neves"];
+const pracaOrder = [...PRACAS];
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", {
