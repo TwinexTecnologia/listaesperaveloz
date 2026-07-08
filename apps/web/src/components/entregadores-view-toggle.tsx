@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useMemo, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 type EntregadoresView = "entregadores" | "performance";
 
@@ -10,22 +11,17 @@ type EntregadoresViewToggleProps = {
   performanceContent: ReactNode;
 };
 
-function syncViewInUrl(view: EntregadoresView) {
-  const url = new URL(window.location.href);
+function buildViewUrl(pathname: string, currentSearchParams: URLSearchParams, view: EntregadoresView) {
+  const nextSearchParams = new URLSearchParams(currentSearchParams.toString());
 
   if (view === "performance") {
-    url.searchParams.set("painel", "performance");
+    nextSearchParams.set("painel", "performance");
   } else {
-    url.searchParams.delete("painel");
+    nextSearchParams.delete("painel");
   }
 
-  const nextUrl = `${url.pathname}${url.search}${url.hash}`;
-
-  if (`${window.location.pathname}${window.location.search}${window.location.hash}` === nextUrl) {
-    return;
-  }
-
-  window.history.replaceState({}, "", nextUrl);
+  const query = nextSearchParams.toString();
+  return query ? `${pathname}?${query}` : pathname;
 }
 
 export function EntregadoresViewToggle({
@@ -33,15 +29,25 @@ export function EntregadoresViewToggle({
   entregadoresContent,
   performanceContent,
 }: EntregadoresViewToggleProps) {
-  const [activeView, setActiveView] = useState<EntregadoresView>(initialView);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+  const activeView = initialView;
+  const performanceUrl = useMemo(
+    () => buildViewUrl(pathname, new URLSearchParams(searchParams.toString()), "performance"),
+    [pathname, searchParams],
+  );
+  const entregadoresUrl = useMemo(
+    () => buildViewUrl(pathname, new URLSearchParams(searchParams.toString()), "entregadores"),
+    [pathname, searchParams],
+  );
 
-  useEffect(() => {
-    setActiveView(initialView);
-  }, [initialView]);
-
-  useEffect(() => {
-    syncViewInUrl(activeView);
-  }, [activeView]);
+  function navigateTo(url: string) {
+    startTransition(() => {
+      router.replace(url, { scroll: false });
+    });
+  }
 
   return (
     <>
@@ -58,9 +64,10 @@ export function EntregadoresViewToggle({
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => setActiveView("entregadores")}
+                onClick={() => navigateTo(entregadoresUrl)}
+                disabled={isPending}
               >
-                Voltar aos entregadores
+                {isPending ? "Carregando..." : "Voltar aos entregadores"}
               </button>
             </div>
           </section>
@@ -76,9 +83,10 @@ export function EntregadoresViewToggle({
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => setActiveView("performance")}
+                onClick={() => navigateTo(performanceUrl)}
+                disabled={isPending}
               >
-                Verificar Performance
+                {isPending ? "Abrindo..." : "Verificar Performance"}
               </button>
             </div>
           </section>
