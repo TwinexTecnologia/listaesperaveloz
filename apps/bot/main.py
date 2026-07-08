@@ -433,7 +433,7 @@ def save_waitlist_request(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 def get_campaign_recipient(recipient_id: str) -> Optional[dict]:
     response = (
         supabase.table("telegram_campaign_recipients")
-        .select("id,campaign_id,telegram_chat_id,status_resposta,resposta")
+        .select("id,campaign_id,telegram_chat_id,status_resposta,resposta,respondido_em")
         .eq("id", recipient_id)
         .limit(1)
         .execute()
@@ -468,6 +468,25 @@ def normalize_campaign_buttons(campaign: dict) -> list[str]:
     return [item for item in fallback if item]
 
 
+def save_campaign_response(recipient_id: str, resposta: str) -> bool:
+    response = (
+        supabase.table("telegram_campaign_recipients")
+        .update(
+            {
+                "status_resposta": "respondido",
+                "resposta": resposta,
+                "respondido_em": now_manaus().isoformat(),
+            }
+        )
+        .eq("id", recipient_id)
+        .eq("status_resposta", "aguardando")
+        .execute()
+    )
+
+    data = response.data or []
+    return bool(data)
+
+
 async def notify_campaign_click(
     query,
     message: str,
@@ -496,6 +515,8 @@ async def campaign_response_callback(update: Update, context: ContextTypes.DEFAU
         return
 
     try:
+        await query.answer("Registrando sua resposta...")
+
         parts = (query.data or "").split(":")
         if len(parts) != 3:
             await notify_campaign_click(
@@ -566,14 +587,29 @@ async def campaign_response_callback(update: Update, context: ContextTypes.DEFAU
             return
 
         resposta = buttons[option_index]
+        updated = save_campaign_response(recipient_id, resposta)
 
-        supabase.table("telegram_campaign_recipients").update(
-            {
-                "status_resposta": "respondido",
-                "resposta": resposta,
-                "respondido_em": now_manaus().isoformat(),
-            }
-        ).eq("id", recipient_id).execute()
+        if not updated:
+            refreshed_recipient = get_campaign_recipient(recipient_id)
+            if refreshed_recipient and refreshed_recipient.get("status_resposta") == "respondido":
+                resposta_registrada = refreshed_recipient.get("resposta") or resposta
+                await notify_campaign_click(
+                    query,
+                    f"Voce ja respondeu anteriormente: {resposta_registrada}.",
+                    remove_markup=True,
+                    show_alert=True,
+                )
+                return
+
+            raise RuntimeError(
+                f"Nenhum registro foi atualizado para o recipient_id={recipient_id}."
+            )
+
+        logger.info(
+            "Resposta de campanha registrada. recipient_id=%s resposta=%s",
+            recipient_id,
+            resposta,
+        )
     except Exception:
         logger.exception("Falha ao processar clique da campanha")
         try:
