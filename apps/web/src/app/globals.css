@@ -1451,6 +1451,38 @@ select:disabled {
   font-size: 15px;
 }
 
+.campaign-page-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.campaign-page-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--muted);
+  font-weight: 700;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+
+.campaign-page-tab:hover {
+  border-color: rgba(15, 118, 110, 0.18);
+  color: var(--accent-strong);
+}
+
+.campaign-page-tab-active {
+  border-color: rgba(15, 118, 110, 0.26);
+  background: linear-gradient(135deg, rgba(15, 118, 110, 0.94) 0%, rgba(20, 184, 166, 0.84) 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 26px rgba(15, 118, 110, 0.18);
+}
+
 .profile-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1660,6 +1692,61 @@ select:disabled {
   line-height: 1.5;
 }
 
+.campaign-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.campaign-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 20px;
+  background: #ffffff;
+}
+
+.campaign-step-item-active {
+  border-color: rgba(15, 118, 110, 0.26);
+  background: linear-gradient(180deg, #ffffff 0%, #effcf8 100%);
+  box-shadow: 0 14px 28px rgba(15, 118, 110, 0.1);
+}
+
+.campaign-step-item-done {
+  border-color: rgba(22, 163, 74, 0.2);
+  background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+}
+
+.campaign-step-bullet {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.1);
+  color: var(--accent-strong);
+  font-size: 14px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.campaign-step-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.campaign-step-copy strong {
+  font-size: 14px;
+}
+
+.campaign-step-copy span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .campaign-section-eyebrow {
   display: inline-flex;
   align-items: center;
@@ -1677,6 +1764,47 @@ select:disabled {
 .campaign-mode-toolbar {
   display: grid;
   gap: 8px;
+}
+
+.campaign-step-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.campaign-mode-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.campaign-mode-card {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fafcff 100%);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.campaign-mode-card:hover {
+  border-color: rgba(15, 118, 110, 0.2);
+  box-shadow: 0 12px 24px rgba(15, 118, 110, 0.08);
+  transform: translateY(-1px);
+}
+
+.campaign-mode-card span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.campaign-mode-card-active {
+  border-color: rgba(15, 118, 110, 0.28);
+  background: linear-gradient(180deg, #ffffff 0%, #ecfeff 100%);
+  box-shadow: 0 16px 28px rgba(15, 118, 110, 0.12);
 }
 
 .campaign-mode-toggle {
@@ -1754,6 +1882,18 @@ select:disabled {
 .campaign-message-input {
   min-height: 190px;
   background: #ffffff;
+}
+
+.campaign-file-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.08);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .campaign-search-toolbar {
@@ -1897,6 +2037,100 @@ select:disabled {
   color: var(--muted);
   line-height: 1.6;
   white-space: pre-wrap;
+}
+
+.campaign-inline-card {
+  padding: 18px;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.campaign-review-grid,
+.campaign-review-section {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.campaign-review-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbfd 100%);
+}
+
+.campaign-review-card span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.campaign-review-card strong {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.campaign-review-message {
+  background: linear-gradient(180deg, #ffffff 0%, #f9fcff 100%);
+}
+
+.campaign-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.campaign-navigation-spacer {
+  min-height: 1px;
+}
+
+.campaign-summary-panel {
+  position: sticky;
+  top: 24px;
+}
+
+.campaign-summary-group {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+
+.campaign-summary-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.campaign-summary-message {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.campaign-summary-checklist {
+  display: grid;
+  gap: 10px;
+}
+
+.campaign-summary-checklist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.campaign-summary-checklist-item strong {
+  flex: 1;
+  font-size: 14px;
 }
 
 .data-table {
@@ -2472,6 +2706,10 @@ select:disabled {
 
   .notification-summary-grid,
   .campaign-intro-metrics,
+  .campaign-stepper,
+  .campaign-mode-card-grid,
+  .campaign-review-grid,
+  .campaign-review-section,
   .campaign-helper-grid,
   .campaign-group-grid,
   .campaign-recipient-grid,
@@ -2571,7 +2809,8 @@ select:disabled {
   .campaign-intro-panel,
   .campaign-card-header,
   .campaign-button-editor-row,
-  .campaign-recipient-top {
+  .campaign-recipient-top,
+  .campaign-summary-checklist-item {
     flex-direction: column;
     align-items: stretch;
   }
@@ -2586,6 +2825,8 @@ select:disabled {
   .courier-toolbar,
   .campaign-selection-actions,
   .campaign-mode-toggle,
+  .campaign-navigation,
+  .campaign-page-tabs,
   .dashboard-date-toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -2595,6 +2836,10 @@ select:disabled {
   .campaign-search-toolbar,
   .campaign-browser-form {
     grid-template-columns: 1fr;
+  }
+
+  .campaign-summary-panel {
+    position: static;
   }
 
   .campaign-intro-metrics {

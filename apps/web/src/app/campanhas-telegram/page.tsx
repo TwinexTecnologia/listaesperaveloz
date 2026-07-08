@@ -8,6 +8,8 @@ import { supabaseServer } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
+type CampaignPageTab = "nova" | "historico";
+
 type TelegramCampaign = {
   id: string;
   created_at: string;
@@ -61,6 +63,10 @@ function firstParam(value?: string | string[]) {
   }
 
   return value ?? "";
+}
+
+function normalizeTab(value: string): CampaignPageTab {
+  return value === "historico" ? "historico" : "nova";
 }
 
 function formatDateTime(value: string | null) {
@@ -221,19 +227,20 @@ export default async function TelegramCampaignsPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const resolvedParams = (await searchParams) || {};
+  const activeTab = normalizeTab(firstParam(resolvedParams.aba));
   const selectedCampaignId = firstParam(resolvedParams.campaign);
   const campaignSearch = firstParam(resolvedParams.campaign_search);
   const currentUser = await requireTelegramCampaignAccess();
   const tenantId = currentUser.current_tenant.id;
-  const campaigns = await getCampaigns(tenantId);
+  const campaigns = activeTab === "historico" ? await getCampaigns(tenantId) : [];
   const normalizedCampaignSearch = normalizeSearchValue(campaignSearch);
   const filteredCampaigns = normalizedCampaignSearch
     ? campaigns.filter((campaign) => buildCampaignSearchText(campaign).includes(normalizedCampaignSearch))
     : campaigns;
-  const recipientOptions = await getCampaignRecipientOptions(tenantId);
+  const recipientOptions = activeTab === "nova" ? await getCampaignRecipientOptions(tenantId) : [];
   const selectedCampaign =
     filteredCampaigns.find((item) => item.id === selectedCampaignId) || filteredCampaigns[0] || null;
-  const recipients = selectedCampaign
+  const recipients = activeTab === "historico" && selectedCampaign
     ? await getCampaignRecipients(tenantId, selectedCampaign.id)
     : [];
   const campaignButtons = getCampaignButtons(selectedCampaign);
@@ -256,194 +263,227 @@ export default async function TelegramCampaignsPage({
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2>Nova campanha</h2>
-            <p>Use planilha com preview por CPF, envie para uma pessoa da base ou dispare para grupos oficiais do Telegram.</p>
+            <h2>Campanhas Telegram</h2>
+            <p>Crie novas campanhas em fluxo guiado ou acompanhe o historico de disparos em uma aba separada.</p>
           </div>
         </div>
-        <TelegramCampaignForm baseRecipients={recipientOptions} />
+
+        <div className="campaign-page-tabs">
+          <Link
+            href="/campanhas-telegram"
+            className={activeTab === "nova" ? "campaign-page-tab campaign-page-tab-active" : "campaign-page-tab"}
+          >
+            Nova campanha
+          </Link>
+          <Link
+            href="/campanhas-telegram?aba=historico"
+            className={
+              activeTab === "historico" ? "campaign-page-tab campaign-page-tab-active" : "campaign-page-tab"
+            }
+          >
+            Historico
+          </Link>
+        </div>
       </section>
 
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <h2>Campanhas recentes</h2>
-            <p>Busque por nome ou data e abra a campanha em uma lista suspensa, sem poluir a tela.</p>
+      {activeTab === "nova" ? (
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Nova campanha</h2>
+              <p>Use planilha com preview por CPF, envie para uma pessoa da base ou dispare para grupos oficiais do Telegram.</p>
+            </div>
           </div>
-        </div>
+          <TelegramCampaignForm baseRecipients={recipientOptions} />
+        </section>
+      ) : null}
 
-        {campaigns.length > 0 ? (
-          <div className="campaign-browser-card">
-            <form method="get" className="campaign-browser-form">
-              <input
-                className="text-input courier-search-input"
-                type="search"
-                name="campaign_search"
-                defaultValue={campaignSearch}
-                placeholder="Buscar campanha por nome, modo ou data"
-              />
-              <select
-                className="text-input"
-                name="campaign"
-                defaultValue={selectedCampaign?.id || filteredCampaigns[0]?.id || ""}
-              >
-                {filteredCampaigns.map((campaign) => (
-                  <option key={campaign.id} value={campaign.id}>
-                    {campaign.nome_campanha} | {formatDateTime(campaign.created_at)} | {getModeLabel(campaign.modo_disparo)}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className="secondary-button">
-                Abrir campanha
-              </button>
-            </form>
+      {activeTab === "historico" ? (
+        <>
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2>Historico de campanhas</h2>
+                <p>Busque por nome ou data e abra uma campanha para ver os detalhes do disparo.</p>
+              </div>
+            </div>
 
-            {filteredCampaigns.length > 0 ? (
-              <div className="campaign-browser-summary">
-                <strong>{filteredCampaigns.length} campanha(s) encontrada(s)</strong>
-                <span>
-                  {selectedCampaign
-                    ? `Aberta agora: ${selectedCampaign.nome_campanha}`
-                    : "Escolha uma campanha para ver os detalhes."}
-                </span>
+            {campaigns.length > 0 ? (
+              <div className="campaign-browser-card">
+                <form method="get" className="campaign-browser-form">
+                  <input type="hidden" name="aba" value="historico" />
+                  <input
+                    className="text-input courier-search-input"
+                    type="search"
+                    name="campaign_search"
+                    defaultValue={campaignSearch}
+                    placeholder="Buscar campanha por nome, modo ou data"
+                  />
+                  <select
+                    className="text-input"
+                    name="campaign"
+                    defaultValue={selectedCampaign?.id || filteredCampaigns[0]?.id || ""}
+                  >
+                    {filteredCampaigns.map((campaign) => (
+                      <option key={campaign.id} value={campaign.id}>
+                        {campaign.nome_campanha} | {formatDateTime(campaign.created_at)} | {getModeLabel(campaign.modo_disparo)}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="secondary-button">
+                    Abrir campanha
+                  </button>
+                </form>
+
+                {filteredCampaigns.length > 0 ? (
+                  <div className="campaign-browser-summary">
+                    <strong>{filteredCampaigns.length} campanha(s) encontrada(s)</strong>
+                    <span>
+                      {selectedCampaign
+                        ? `Aberta agora: ${selectedCampaign.nome_campanha}`
+                        : "Escolha uma campanha para ver os detalhes."}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="empty-state">
+                    <h2>Nenhuma campanha encontrada</h2>
+                    <p>Ajuste a busca por nome, modo ou data para localizar a campanha.</p>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="empty-state">
-                <h2>Nenhuma campanha encontrada</h2>
-                <p>Ajuste a busca por nome, modo ou data para localizar a campanha.</p>
+                <h2>Nenhuma campanha criada</h2>
+                <p>Crie sua primeira campanha por planilha, individual ou para grupo do Telegram.</p>
               </div>
             )}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <h2>Nenhuma campanha criada</h2>
-            <p>Crie sua primeira campanha por planilha, individual ou para grupo do Telegram.</p>
-          </div>
-        )}
-      </section>
-
-      {selectedCampaign ? (
-        <>
-          <section className="summary-grid">
-            <SummaryCard
-              title="Total selecionado"
-              value={selectedCampaign.total_planilha}
-            />
-            <SummaryCard title="Com chat_id" value={selectedCampaign.total_com_chat_id} />
-            <SummaryCard title="Sem chat_id" value={selectedCampaign.total_sem_chat_id} />
-            <SummaryCard title="Enviados" value={selectedCampaign.total_enviado} />
           </section>
 
-          <section className="summary-grid">
-            <SummaryCard title="Erros de envio" value={selectedCampaign.total_erro} />
-            <SummaryCard title="Ainda sem resposta" value={pendingResponses} />
-            <SummaryCard title="Modo da campanha" value={getModeLabel(selectedCampaign.modo_disparo)} />
-            <SummaryCard title="Imagem anexada" value={selectedCampaign.tem_imagem ? "Sim" : "Nao"} />
-          </section>
-
-          {buttonResponseCards.length > 0 && selectedCampaign.modo_disparo !== "grupo_telegram" ? (
-            <section className="summary-grid">
-              {buttonResponseCards.map((buttonCard) => (
+          {selectedCampaign ? (
+            <>
+              <section className="summary-grid">
                 <SummaryCard
-                  key={buttonCard.label}
-                  title={`Responderam ${buttonCard.label}`}
-                  value={buttonCard.total}
+                  title="Total selecionado"
+                  value={selectedCampaign.total_planilha}
                 />
-              ))}
-            </section>
+                <SummaryCard title="Com chat_id" value={selectedCampaign.total_com_chat_id} />
+                <SummaryCard title="Sem chat_id" value={selectedCampaign.total_sem_chat_id} />
+                <SummaryCard title="Enviados" value={selectedCampaign.total_enviado} />
+              </section>
+
+              <section className="summary-grid">
+                <SummaryCard title="Erros de envio" value={selectedCampaign.total_erro} />
+                <SummaryCard title="Ainda sem resposta" value={pendingResponses} />
+                <SummaryCard title="Modo da campanha" value={getModeLabel(selectedCampaign.modo_disparo)} />
+                <SummaryCard title="Imagem anexada" value={selectedCampaign.tem_imagem ? "Sim" : "Nao"} />
+              </section>
+
+              {buttonResponseCards.length > 0 && selectedCampaign.modo_disparo !== "grupo_telegram" ? (
+                <section className="summary-grid">
+                  {buttonResponseCards.map((buttonCard) => (
+                    <SummaryCard
+                      key={buttonCard.label}
+                      title={`Responderam ${buttonCard.label}`}
+                      value={buttonCard.total}
+                    />
+                  ))}
+                </section>
+              ) : null}
+
+              <section className="panel">
+                <div className="panel-header">
+                  <div>
+                    <h2>Resumo da campanha</h2>
+                    <p>{selectedCampaign.nome_campanha}</p>
+                  </div>
+                </div>
+                <div className="campaign-message-card">
+                  <strong>Mensagem enviada</strong>
+                  <p>{selectedCampaign.mensagem}</p>
+                  <span className="day-chip day-chip-info">{getModeLabel(selectedCampaign.modo_disparo)}</span>
+                  {selectedCampaign.tem_imagem ? (
+                    <span className="day-chip day-chip-success">
+                      Imagem anexada{selectedCampaign.nome_arquivo_imagem ? `: ${selectedCampaign.nome_arquivo_imagem}` : ""}
+                    </span>
+                  ) : null}
+                  {selectedCampaign.target_group_names && selectedCampaign.target_group_names.length > 0 ? (
+                    <div className="campaign-variable-list">
+                      {selectedCampaign.target_group_names.map((groupName) => (
+                        <code key={groupName}>{groupName}</code>
+                      ))}
+                    </div>
+                  ) : null}
+                  {selectedCampaign.modo_disparo !== "grupo_telegram" ? (
+                    <div className="campaign-variable-list">
+                      {campaignButtons.map((buttonLabel) => (
+                        <code key={buttonLabel}>{buttonLabel}</code>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+
+              <section className="panel">
+                <div className="panel-header">
+                  <div>
+                    <h2>Destinatarios</h2>
+                    <p>{recipients.length} registro(s) desta campanha.</p>
+                  </div>
+                </div>
+
+                <div className="table-wrapper">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Nome</th>
+                        <th>CPF</th>
+                        <th>Mensagem</th>
+                        <th>Status envio</th>
+                        <th>Status resposta</th>
+                        <th>Opcao selecionada</th>
+                        <th>Enviado em</th>
+                        <th>Respondido em</th>
+                        <th>Erro</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recipients.map((recipient) => (
+                        <tr key={recipient.id}>
+                          <td>{recipient.nome}</td>
+                          <td>{recipient.cpf}</td>
+                          <td>
+                            <div className="campaign-message-preview">
+                              <span>{summarizeMessage(selectedCampaign.mensagem)}</span>
+                              {selectedCampaign.mensagem.trim().length > 120 ? (
+                                <details className="campaign-message-preview-details">
+                                  <summary>Ver completa</summary>
+                                  <p>{selectedCampaign.mensagem}</p>
+                                </details>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td>
+                            <span className={getDeliveryStatusMeta(recipient.status_disparo).className}>
+                              {getDeliveryStatusMeta(recipient.status_disparo).label}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={getResponseStatusMeta(recipient.status_resposta).className}>
+                              {getResponseStatusMeta(recipient.status_resposta).label}
+                            </span>
+                          </td>
+                          <td>{recipient.resposta || "-"}</td>
+                          <td>{formatDateTime(recipient.enviado_em)}</td>
+                          <td>{formatDateTime(recipient.respondido_em)}</td>
+                          <td>{recipient.erro || "-"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
           ) : null}
-
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h2>Resumo da campanha</h2>
-                <p>{selectedCampaign.nome_campanha}</p>
-              </div>
-            </div>
-            <div className="campaign-message-card">
-              <strong>Mensagem enviada</strong>
-              <p>{selectedCampaign.mensagem}</p>
-              <span className="day-chip day-chip-info">{getModeLabel(selectedCampaign.modo_disparo)}</span>
-              {selectedCampaign.tem_imagem ? (
-                <span className="day-chip day-chip-success">
-                  Imagem anexada{selectedCampaign.nome_arquivo_imagem ? `: ${selectedCampaign.nome_arquivo_imagem}` : ""}
-                </span>
-              ) : null}
-              {selectedCampaign.target_group_names && selectedCampaign.target_group_names.length > 0 ? (
-                <div className="campaign-variable-list">
-                  {selectedCampaign.target_group_names.map((groupName) => (
-                    <code key={groupName}>{groupName}</code>
-                  ))}
-                </div>
-              ) : null}
-              {selectedCampaign.modo_disparo !== "grupo_telegram" ? (
-                <div className="campaign-variable-list">
-                  {campaignButtons.map((buttonLabel) => (
-                    <code key={buttonLabel}>{buttonLabel}</code>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h2>Destinatarios</h2>
-                <p>{recipients.length} registro(s) desta campanha.</p>
-              </div>
-            </div>
-
-            <div className="table-wrapper">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Nome</th>
-                    <th>CPF</th>
-                    <th>Mensagem</th>
-                    <th>Status envio</th>
-                    <th>Status resposta</th>
-                    <th>Opcao selecionada</th>
-                    <th>Enviado em</th>
-                    <th>Respondido em</th>
-                    <th>Erro</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recipients.map((recipient) => (
-                    <tr key={recipient.id}>
-                      <td>{recipient.nome}</td>
-                      <td>{recipient.cpf}</td>
-                      <td>
-                        <div className="campaign-message-preview">
-                          <span>{summarizeMessage(selectedCampaign.mensagem)}</span>
-                          {selectedCampaign.mensagem.trim().length > 120 ? (
-                            <details className="campaign-message-preview-details">
-                              <summary>Ver completa</summary>
-                              <p>{selectedCampaign.mensagem}</p>
-                            </details>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        <span className={getDeliveryStatusMeta(recipient.status_disparo).className}>
-                          {getDeliveryStatusMeta(recipient.status_disparo).label}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={getResponseStatusMeta(recipient.status_resposta).className}>
-                          {getResponseStatusMeta(recipient.status_resposta).label}
-                        </span>
-                      </td>
-                      <td>{recipient.resposta || "-"}</td>
-                      <td>{formatDateTime(recipient.enviado_em)}</td>
-                      <td>{formatDateTime(recipient.respondido_em)}</td>
-                      <td>{recipient.erro || "-"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
         </>
       ) : null}
     </AppShell>
