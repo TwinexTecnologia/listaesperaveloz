@@ -137,6 +137,50 @@ function getTargetModeLabel(mode: CampaignTargetMode) {
   return "Planilha";
 }
 
+function CampaignModeIcon({ mode }: { mode: CampaignTargetMode }) {
+  if (mode === "individual") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.33 0-6 1.79-6 4v1h12v-1c0-2.21-2.67-4-6-4Z"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+
+  if (mode === "grupo_telegram") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M8 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3ZM8 13c-2.67 0-5 1.34-5 3v1h10v-1c0-1.66-2.33-3-5-3Zm8 0c-.29 0-.62.02-.97.07A4.76 4.76 0 0 1 17 16v1h4v-1c0-1.66-2.02-3-5-3Z"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 1.5V9h4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 13h6M9 16h6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function TelegramCampaignForm({
   baseRecipients,
 }: {
@@ -224,8 +268,11 @@ export function TelegramCampaignForm({
       : targetMode === "individual"
         ? selectedRecipients.length > 0
         : selectedGroupIds.length > 0;
-  const stepThreeReady = message.trim().length > 0 && (!useButtons || (buttons.length >= 2 && allButtonsFilled));
-  const isFlowReady = campaignName.trim().length > 0 && stepTwoReady && stepThreeReady;
+  const stepThreeReady =
+    campaignName.trim().length > 0 &&
+    message.trim().length > 0 &&
+    (!useButtons || (buttons.length >= 2 && allButtonsFilled));
+  const isFlowReady = stepTwoReady && stepThreeReady;
   const confirmationDetails = useMemo(() => {
     if (targetMode === "planilha" && preview) {
       return {
@@ -277,7 +324,7 @@ export function TelegramCampaignForm({
   }, [preview, selectedGroupIds.length, selectedRecipient, selectedRecipients.length, selectedRecipientsWithChat.length, targetMode, useImage]);
 
   const stepCompletion = {
-    1: campaignName.trim().length > 0,
+    1: true,
     2: stepTwoReady,
     3: stepThreeReady,
     4: isFlowReady,
@@ -446,7 +493,7 @@ export function TelegramCampaignForm({
 
   function canAdvanceFromStep(step: WizardStepId) {
     if (step === 1) {
-      return campaignName.trim().length > 0;
+      return true;
     }
 
     if (step === 2) {
@@ -512,35 +559,6 @@ export function TelegramCampaignForm({
       <input type="hidden" name="selected_waitlist_ids" value={JSON.stringify(selectedIds)} />
       <input type="hidden" name="selected_group_ids" value={JSON.stringify(selectedGroupIds)} />
 
-      <section className="campaign-intro-panel">
-        <div className="campaign-intro-copy">
-          <span className="campaign-section-eyebrow">Nova campanha</span>
-          <h3>Disparo guiado por etapas</h3>
-          <p>
-            Monte a campanha em 4 passos, acompanhe um resumo lateral em tempo real e
-            revise tudo antes do disparo.
-          </p>
-        </div>
-        <div className="campaign-intro-metrics">
-          <div className="campaign-intro-metric">
-            <strong>4 etapas</strong>
-            <span>Fluxo mais limpo para criar sem se perder na tela.</span>
-          </div>
-          <div className="campaign-intro-metric">
-            <strong>Resumo lateral</strong>
-            <span>Nome, destinatarios, mensagem e recursos em um painel fixo.</span>
-          </div>
-          <div className="campaign-intro-metric">
-            <strong>Preview real</strong>
-            <span>Na planilha voce valida os CPFs antes de disparar.</span>
-          </div>
-          <div className="campaign-intro-metric">
-            <strong>Revisao final</strong>
-            <span>Ultima checagem antes de confirmar e disparar.</span>
-          </div>
-        </div>
-      </section>
-
       {state.message ? (
         <div
           className={
@@ -562,92 +580,90 @@ export function TelegramCampaignForm({
         </div>
       ) : null}
 
-      <section className="campaign-builder-grid">
-        <div className="campaign-main-panel">
-          <div className="campaign-stepper">
-            {CAMPAIGN_STEPS.map((step) => {
-              const isActive = currentStep === step.id;
-              const isDone = step.id < currentStep && stepCompletion[step.id];
+      <section className="campaign-reference-shell">
+        <div className="campaign-stepper campaign-stepper-reference">
+          {CAMPAIGN_STEPS.map((step, index) => {
+            const isActive = currentStep === step.id;
+            const isDone = step.id < currentStep && stepCompletion[step.id];
 
-              return (
+            return (
+              <div key={step.id} className="campaign-step-reference">
                 <div
-                  key={step.id}
                   className={
                     isActive
-                      ? "campaign-step-item campaign-step-item-active"
+                      ? "campaign-step-reference-bullet campaign-step-reference-bullet-active"
                       : isDone
-                        ? "campaign-step-item campaign-step-item-done"
-                        : "campaign-step-item"
+                        ? "campaign-step-reference-bullet campaign-step-reference-bullet-done"
+                        : "campaign-step-reference-bullet"
                   }
                 >
-                  <div className="campaign-step-bullet">{step.id}</div>
-                  <div className="campaign-step-copy">
-                    <strong>{step.title}</strong>
-                    <span>{step.description}</span>
-                  </div>
+                  {step.id}
                 </div>
-              );
-            })}
-          </div>
+                <div className="campaign-step-reference-copy">
+                  <strong>{step.title}</strong>
+                  <span>{step.description}</span>
+                </div>
+                {index < CAMPAIGN_STEPS.length - 1 ? <div className="campaign-step-reference-line" /> : null}
+              </div>
+            );
+          })}
+        </div>
 
+        <section className="campaign-card campaign-card-reference">
           {currentStep === 1 ? (
-            <section className="campaign-card campaign-card-soft">
+            <>
               <div className="campaign-card-header">
                 <div>
-                  <span className="campaign-section-eyebrow">Etapa 1</span>
-                  <h3>Defina o nome e o tipo da campanha</h3>
-                  <p className="campaign-card-copy">
-                    Escolha o formato do disparo para a tela se adaptar ao seu fluxo.
-                  </p>
+                  <h3>Escolha o tipo de envio</h3>
+                  <p className="campaign-card-copy">Selecione como deseja enviar sua mensagem.</p>
                 </div>
               </div>
 
-              <div className="campaign-step-stack">
-                <input
-                  className="text-input"
-                  type="text"
-                  name="nome_campanha"
-                  placeholder="Ex.: Confirmacao escala - Jantar"
-                  value={campaignName}
-                  onChange={(event) => setCampaignName(event.target.value)}
-                  required
-                />
-
-                <div className="campaign-mode-card-grid">
-                  {[
-                    {
-                      mode: "planilha" as const,
-                      title: "Planilha",
-                      description: "Importe a base e valide os CPFs antes do disparo.",
-                    },
-                    {
-                      mode: "individual" as const,
-                      title: "Individual",
-                      description: "Selecione uma ou varias pessoas da base manualmente.",
-                    },
-                    {
-                      mode: "grupo_telegram" as const,
-                      title: "Grupo Telegram",
-                      description: "Dispare a mensagem para grupos oficiais ja configurados.",
-                    },
-                  ].map((option) => (
-                    <button
-                      key={option.mode}
-                      type="button"
-                      className={
-                        targetMode === option.mode
-                          ? "campaign-mode-card campaign-mode-card-active"
-                          : "campaign-mode-card"
-                      }
-                      onClick={() => handleModeChange(option.mode)}
-                    >
+              <div className="campaign-mode-reference-grid">
+                {[
+                  {
+                    mode: "planilha" as const,
+                    title: "Planilha",
+                    description: "Envio em massa via planilha com CPF ou nome.",
+                  },
+                  {
+                    mode: "individual" as const,
+                    title: "Individual",
+                    description: "Enviar mensagem para um entregador especifico.",
+                  },
+                  {
+                    mode: "grupo_telegram" as const,
+                    title: "Grupo Telegram",
+                    description: "Enviar mensagem para grupos oficiais.",
+                  },
+                ].map((option) => (
+                  <button
+                    key={option.mode}
+                    type="button"
+                    className={
+                      targetMode === option.mode
+                        ? "campaign-mode-reference-card campaign-mode-reference-card-active"
+                        : "campaign-mode-reference-card"
+                    }
+                    onClick={() => handleModeChange(option.mode)}
+                  >
+                    <span className="campaign-mode-reference-icon">
+                      <CampaignModeIcon mode={option.mode} />
+                    </span>
+                    <div className="campaign-mode-reference-copy">
                       <strong>{option.title}</strong>
                       <span>{option.description}</span>
-                    </button>
-                  ))}
-                </div>
+                    </div>
+                    {targetMode === option.mode ? <span className="campaign-mode-reference-check">✓</span> : null}
+                  </button>
+                ))}
               </div>
-            </section>
+
+              <div className="campaign-reference-tip">
+                <strong>Dica:</strong>
+                <span>Para envios em massa, recomendamos o uso de planilhas com CPF para maior assertividade.</span>
+              </div>
+            </>
           ) : null}
 
           {currentStep === 2 ? (
@@ -905,6 +921,15 @@ export function TelegramCampaignForm({
               </div>
 
               <div className="campaign-step-stack">
+                <input
+                  className="text-input"
+                  type="text"
+                  name="nome_campanha"
+                  placeholder="Nome interno da campanha"
+                  value={campaignName}
+                  onChange={(event) => setCampaignName(event.target.value)}
+                  required
+                />
                 <textarea
                   className="textarea-input campaign-message-input"
                   name="mensagem"
@@ -1158,86 +1183,7 @@ export function TelegramCampaignForm({
           {previewError ? (
             <p className="manual-form-feedback manual-form-feedback-error">{previewError}</p>
           ) : null}
-        </div>
-
-        <aside className="campaign-side-panel">
-          <section className="campaign-card campaign-summary-panel">
-            <div className="campaign-card-header">
-              <div>
-                <span className="campaign-section-eyebrow">Resumo lateral</span>
-                <h3>Campanha em andamento</h3>
-                <p className="campaign-card-copy">
-                  Acompanhe o preenchimento sem precisar voltar etapa por etapa.
-                </p>
-              </div>
-            </div>
-
-            <div className="campaign-summary-group">
-              <span className="campaign-summary-label">Etapa atual</span>
-              <strong>{CAMPAIGN_STEPS.find((step) => step.id === currentStep)?.title}</strong>
-            </div>
-
-            <div className="campaign-summary-group">
-              <span className="campaign-summary-label">Nome da campanha</span>
-              <strong>{campaignName || "Defina o nome na etapa 1"}</strong>
-            </div>
-
-            <div className="campaign-summary-group">
-              <span className="campaign-summary-label">Tipo de envio</span>
-              <strong>{getTargetModeLabel(targetMode)}</strong>
-            </div>
-
-            <div className="campaign-summary-group">
-              <span className="campaign-summary-label">Destinatarios</span>
-              <strong>
-                {targetMode === "planilha"
-                  ? preview
-                    ? `${preview.totalComChatId} com chat_id`
-                    : "Aguardando analise"
-                  : targetMode === "individual"
-                    ? `${selectedRecipients.length} selecionados`
-                    : `${selectedGroupIds.length} grupos`}
-              </strong>
-            </div>
-
-            <div className="campaign-summary-group">
-              <span className="campaign-summary-label">Mensagem</span>
-              <p className="campaign-summary-message">
-                {message.trim() || "Escreva a mensagem na etapa 3 para ver o resumo aqui."}
-              </p>
-            </div>
-
-            <div className="campaign-summary-group">
-              <span className="campaign-summary-label">Recursos</span>
-              <div className="campaign-variable-list">
-                <code>{useImage ? "Com imagem" : "Sem imagem"}</code>
-                <code>{useButtons && targetMode !== "grupo_telegram" ? `${filledButtons.length} botoes` : "Sem botoes"}</code>
-              </div>
-            </div>
-
-            {useButtons && targetMode !== "grupo_telegram" && filledButtons.length > 0 ? (
-              <div className="campaign-summary-group">
-                <span className="campaign-summary-label">Respostas</span>
-                <div className="campaign-variable-list">
-                  {filledButtons.map((buttonLabel) => (
-                    <code key={buttonLabel}>{buttonLabel}</code>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="campaign-summary-checklist">
-              {CAMPAIGN_STEPS.map((step) => (
-                <div key={step.id} className="campaign-summary-checklist-item">
-                  <span className={stepCompletion[step.id] ? "day-chip day-chip-success" : "day-chip day-chip-muted"}>
-                    {stepCompletion[step.id] ? "Pronto" : "Pendente"}
-                  </span>
-                  <strong>{step.title}</strong>
-                </div>
-              ))}
-            </div>
-          </section>
-        </aside>
+        </section>
       </section>
 
       {isConfirmOpen ? (
