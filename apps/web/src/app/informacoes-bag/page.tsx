@@ -1677,6 +1677,41 @@ function createEmptyEntregadoresAnalytics(latestPerformanceDate: string | null):
   };
 }
 
+function createPlaceholderPerformanceSummary(): CourierPerformanceSummary {
+  return {
+    hasPerformanceHistory: false,
+    hasRunOnLatestDate: false,
+    hasRunLast15Days: false,
+    hasRunLast30Days: false,
+    lastRunDate: null,
+    activeDaysLast30: 0,
+    totalOrdersLast30: 0,
+    avgTsh: null,
+    avgTshCritical: null,
+    avgAr: null,
+    avgCaa: null,
+    avgOvertime: null,
+    score: null,
+    tier: "sem_historico",
+    dominantHotZone: null,
+    dominantShift: null,
+    recommendation: "Abra a tela de performance para carregar as metricas completas.",
+  };
+}
+
+function buildBagCouriersWithPlaceholderInsights(couriers: BagCourierView[]): BagCourierInsightView[] {
+  return couriers.map((courier) => {
+    const performance = createPlaceholderPerformanceSummary();
+
+    return {
+      ...courier,
+      performance,
+      listPerformance: performance,
+      contextPerformances: [],
+    };
+  });
+}
+
 function getCacheKeyPart(value: string | null | undefined) {
   return normalizeSearchValue(value || "") || "all";
 }
@@ -2004,12 +2039,14 @@ async function EntregadoresContent({
   const [
     citiesResult,
     regionsResult,
+    bagCouriersResult,
     operators,
     bagStatusesResult,
     latestPerformanceDate,
   ] = await Promise.all([
     getCachedTenantCities(tenantId),
     getCachedTenantRegions(tenantId),
+    getCachedBagCouriers(tenantId),
     getCachedTenantOperators(tenantId),
     getCachedTenantBagStatuses(tenantId),
     getCachedLatestPerformanceDateForTenant(tenantId),
@@ -2097,22 +2134,29 @@ async function EntregadoresContent({
     (value) => normalizeSearchValue(value) === normalizeSearchValue(rawHotZone),
   ) || "";
   const needsContextPerformances = Boolean(selectedHotZone) || Boolean(selectedTurno);
+  const shouldLoadPerformanceAnalytics = showPerformanceView;
   let analyticsErrorMessage = "";
   let analytics = createEmptyEntregadoresAnalytics(latestPerformanceDate);
+  let couriersWithInsights = buildBagCouriersWithPlaceholderInsights(bagCouriersResult.data);
 
-  try {
-    analytics = await getCachedEntregadoresAnalytics(
-      tenantId,
-      selectedDashboardStart,
-      selectedDashboardEnd,
-      needsContextPerformances,
-      showPerformanceView,
-    );
-  } catch (error) {
-    analyticsErrorMessage = error instanceof Error ? error.message : "Nao foi possivel carregar a analise.";
+  if (shouldLoadPerformanceAnalytics) {
+    try {
+      analytics = await getCachedEntregadoresAnalytics(
+        tenantId,
+        selectedDashboardStart,
+        selectedDashboardEnd,
+        needsContextPerformances,
+        showPerformanceView,
+      );
+      couriersWithInsights = analytics.couriersWithInsights;
+    } catch (error) {
+      analyticsErrorMessage = error instanceof Error ? error.message : "Nao foi possivel carregar a analise.";
+    }
   }
-  const foundationReadyWithCouriers = foundationReady && analytics.foundationReady;
-  const couriersWithInsights = analytics.couriersWithInsights;
+  const foundationReadyWithCouriers =
+    foundationReady &&
+    bagCouriersResult.foundationReady &&
+    (!shouldLoadPerformanceAnalytics || analytics.foundationReady);
   const totalRegisteredCouriers = couriersWithInsights.length;
   const highlightedCandidates = sortCouriers(
     couriersWithInsights.filter((courier) => courier.performance.tier === "bom"),
@@ -2154,90 +2198,191 @@ async function EntregadoresContent({
     </section>
   ) : (
     <>
-      <section className="dashboard-grid">
+      {showPerformanceView ? (
+        <>
+          <section className="dashboard-grid">
+            <section className="panel">
+              <div className="panel-header">
+                <div>
+                  <h2>Visao da base</h2>
+                  <p>
+                    {selectedDashboardStart && selectedDashboardEnd
+                      ? `Leitura do periodo entre ${formatDateLabel(selectedDashboardStart)} e ${formatDateLabel(selectedDashboardEnd)}.`
+                      : "Ainda nao existe leitura de performance para comparar a base."}
+                  </p>
+                </div>
+                <form action="/informacoes-bag" method="get" className="dashboard-date-toolbar">
+                  <input type="hidden" name="busca" value={rawSearch} />
+                  <input type="hidden" name="status_bag" value={selectedBagStatus} />
+                  <input type="hidden" name="hotzone" value={selectedHotZone} />
+                  <input type="hidden" name="turno" value={selectedTurno} />
+                  <input type="hidden" name="situacao" value={operationalFilter} />
+                  <input type="hidden" name="ordenacao" value={rankingOrder} />
+                  <input type="hidden" name="painel" value="performance" />
+                  <input
+                    type="date"
+                    name="data_inicio"
+                    defaultValue={selectedDashboardStart}
+                    className="text-input dashboard-date-input"
+                  />
+                  <input
+                    type="date"
+                    name="data_fim"
+                    defaultValue={selectedDashboardEnd}
+                    className="text-input dashboard-date-input"
+                  />
+                  <button type="submit" className="secondary-button">
+                    Atualizar graficos
+                  </button>
+                </form>
+              </div>
+
+              <div className="comparison-bars">
+                {[
+                  { label: "Cadastrados", value: totalRegisteredCouriers, tone: "neutral" },
+                  { label: "Rodaram no periodo", value: dashboardCouriersRunningInRange, tone: "success" },
+                  { label: "Sem rodar no periodo", value: dashboardCouriersInactiveInRange, tone: "warning" },
+                  { label: "Bons candidatos", value: dashboardGoodCandidates, tone: "info" },
+                  { label: "Pedem atencao", value: dashboardAttentionCount, tone: "danger" },
+                ].map((item) => (
+                  <div key={item.label} className="comparison-row">
+                    <div className="comparison-row-top">
+                      <strong>{item.label}</strong>
+                      <span>{item.value}</span>
+                    </div>
+                    <div className="comparison-track">
+                      <div
+                        className={`comparison-fill comparison-fill-${item.tone}`}
+                        style={{
+                          width: `${totalRegisteredCouriers > 0 ? (item.value / totalRegisteredCouriers) * 100 : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="efficiency-grid">
+                <article className="platform-note">
+                  <strong>Eficiencia da base</strong>
+                  <p>
+                    {totalRegisteredCouriers > 0
+                      ? `${Math.round((dashboardCouriersRunningInRange / totalRegisteredCouriers) * 100)}% da base cadastrada rodou no periodo selecionado.`
+                      : "Sem base cadastrada para comparar."}
+                  </p>
+                </article>
+                <article className="platform-note">
+                  <strong>Quem pode cobrir slot</strong>
+                  <p>
+                    {highlightedCandidates.length > 0
+                      ? highlightedCandidates
+                          .map((courier) => {
+                            const place = courier.performance.dominantHotZone || "Hot Zone sem padrao";
+                            const shift = courier.performance.dominantShift || "periodo sem padrao";
+                            return `${courier.full_name} (${place} / ${shift})`;
+                          })
+                          .join(" · ")
+                      : "Ainda nao ha candidatos fortes o suficiente para sugerir cobertura automatica."}
+                  </p>
+                </article>
+              </div>
+
+              <div className="status-chip-grid">
+                {bagStatusSummary.map((status) => (
+                  <span key={status.id} className="status-chip">
+                    {status.label}: {status.count}
+                  </span>
+                ))}
+              </div>
+
+              {analyticsErrorMessage ? (
+                <article className="platform-note">
+                  <strong>Analise parcial da base</strong>
+                  <p>
+                    A tela abriu em modo seguro porque a leitura de performance falhou: {analyticsErrorMessage}
+                  </p>
+                </article>
+              ) : null}
+            </section>
+
+            <section className="panel">
+              <TrendChartPanel
+                title="Atividade da base"
+                description="Entregadores por dia no periodo selecionado"
+                eyebrow="Entregadores rodando"
+                value={activityTrend.at(-1)?.value || 0}
+                caption={`Pico recente de ${Math.max(...activityTrend.map((point) => point.value), 0)} entregadores no periodo.`}
+                points={activityTrend}
+                toneClass="sparkline-activity"
+                format="integer"
+              />
+            </section>
+          </section>
+
+          <section className="metric-trend-grid">
+            {[
+              {
+                title: "TSH",
+                value: tshTrend.at(-1)?.value || 0,
+                points: tshTrend,
+                subtitle: "Tempo online medio",
+                className: "sparkline-success",
+              },
+              {
+                title: "AR",
+                value: arTrend.at(-1)?.value || 0,
+                points: arTrend,
+                subtitle: "Aceitacao de pedidos",
+                className: "sparkline-info",
+              },
+              {
+                title: "CAA",
+                value: caaTrend.at(-1)?.value || 0,
+                points: caaTrend,
+                subtitle: "Cancelamento, menor melhor",
+                className: "sparkline-warning",
+              },
+              {
+                title: "Overtime",
+                value: overtimeTrend.at(-1)?.value || 0,
+                points: overtimeTrend,
+                subtitle: "Atraso, menor melhor",
+                className: "sparkline-danger",
+              },
+            ].map((metric) => (
+              <article key={metric.title} className="metric-trend-card">
+                <TrendChartPanel
+                  eyebrow={metric.title}
+                  value={metric.value}
+                  subtitle={metric.subtitle}
+                  points={metric.points}
+                  toneClass={metric.className}
+                  format="percent"
+                  compact
+                />
+              </article>
+            ))}
+          </section>
+        </>
+      ) : (
         <section className="panel">
           <div className="panel-header">
             <div>
-              <h2>Visao da base</h2>
-              <p>
-                {selectedDashboardStart && selectedDashboardEnd
-                  ? `Leitura do periodo entre ${formatDateLabel(selectedDashboardStart)} e ${formatDateLabel(selectedDashboardEnd)}.`
-                  : "Ainda nao existe leitura de performance para comparar a base."}
-              </p>
+              <h2>Resumo rapido</h2>
+              <p>A base de entregadores abre primeiro no modo leve. As metricas detalhadas carregam so ao abrir Performance.</p>
             </div>
-            <form action="/informacoes-bag" method="get" className="dashboard-date-toolbar">
-              <input type="hidden" name="busca" value={rawSearch} />
-              <input type="hidden" name="status_bag" value={selectedBagStatus} />
-              <input type="hidden" name="hotzone" value={selectedHotZone} />
-              <input type="hidden" name="turno" value={selectedTurno} />
-              <input type="hidden" name="situacao" value={operationalFilter} />
-              <input type="hidden" name="ordenacao" value={rankingOrder} />
-              <input
-                type="date"
-                name="data_inicio"
-                defaultValue={selectedDashboardStart}
-                className="text-input dashboard-date-input"
-              />
-              <input
-                type="date"
-                name="data_fim"
-                defaultValue={selectedDashboardEnd}
-                className="text-input dashboard-date-input"
-              />
-              <button type="submit" className="secondary-button">
-                Atualizar graficos
-              </button>
-            </form>
           </div>
 
           <div className="comparison-bars">
-            {[
-              { label: "Cadastrados", value: totalRegisteredCouriers, tone: "neutral" },
-              { label: "Rodaram no periodo", value: dashboardCouriersRunningInRange, tone: "success" },
-              { label: "Sem rodar no periodo", value: dashboardCouriersInactiveInRange, tone: "warning" },
-              { label: "Bons candidatos", value: dashboardGoodCandidates, tone: "info" },
-              { label: "Pedem atencao", value: dashboardAttentionCount, tone: "danger" },
-            ].map((item) => (
-              <div key={item.label} className="comparison-row">
-                <div className="comparison-row-top">
-                  <strong>{item.label}</strong>
-                  <span>{item.value}</span>
-                </div>
-                <div className="comparison-track">
-                  <div
-                    className={`comparison-fill comparison-fill-${item.tone}`}
-                    style={{
-                      width: `${totalRegisteredCouriers > 0 ? (item.value / totalRegisteredCouriers) * 100 : 0}%`,
-                    }}
-                  />
-                </div>
+            <div className="comparison-row">
+              <div className="comparison-row-top">
+                <strong>Cadastrados</strong>
+                <span>{totalRegisteredCouriers}</span>
               </div>
-            ))}
-          </div>
-
-          <div className="efficiency-grid">
-            <article className="platform-note">
-              <strong>Eficiencia da base</strong>
-              <p>
-                {totalRegisteredCouriers > 0
-                  ? `${Math.round((dashboardCouriersRunningInRange / totalRegisteredCouriers) * 100)}% da base cadastrada rodou no periodo selecionado.`
-                  : "Sem base cadastrada para comparar."}
-              </p>
-            </article>
-            <article className="platform-note">
-              <strong>Quem pode cobrir slot</strong>
-              <p>
-                {highlightedCandidates.length > 0
-                  ? highlightedCandidates
-                      .map((courier) => {
-                        const place = courier.performance.dominantHotZone || "Hot Zone sem padrao";
-                        const shift = courier.performance.dominantShift || "periodo sem padrao";
-                        return `${courier.full_name} (${place} / ${shift})`;
-                      })
-                      .join(" · ")
-                  : "Ainda nao ha candidatos fortes o suficiente para sugerir cobertura automatica."}
-              </p>
-            </article>
+              <div className="comparison-track">
+                <div className="comparison-fill comparison-fill-neutral" style={{ width: "100%" }} />
+              </div>
+            </div>
           </div>
 
           <div className="status-chip-grid">
@@ -2247,75 +2392,8 @@ async function EntregadoresContent({
               </span>
             ))}
           </div>
-
-          {analyticsErrorMessage ? (
-            <article className="platform-note">
-              <strong>Analise parcial da base</strong>
-              <p>
-                A tela abriu em modo seguro porque a leitura de performance falhou: {analyticsErrorMessage}
-              </p>
-            </article>
-          ) : null}
         </section>
-
-        <section className="panel">
-          <TrendChartPanel
-            title="Atividade da base"
-            description="Entregadores por dia no periodo selecionado"
-            eyebrow="Entregadores rodando"
-            value={activityTrend.at(-1)?.value || 0}
-            caption={`Pico recente de ${Math.max(...activityTrend.map((point) => point.value), 0)} entregadores no periodo.`}
-            points={activityTrend}
-            toneClass="sparkline-activity"
-            format="integer"
-          />
-        </section>
-      </section>
-
-      <section className="metric-trend-grid">
-        {[
-          {
-            title: "TSH",
-            value: tshTrend.at(-1)?.value || 0,
-            points: tshTrend,
-            subtitle: "Tempo online medio",
-            className: "sparkline-success",
-          },
-          {
-            title: "AR",
-            value: arTrend.at(-1)?.value || 0,
-            points: arTrend,
-            subtitle: "Aceitacao de pedidos",
-            className: "sparkline-info",
-          },
-          {
-            title: "CAA",
-            value: caaTrend.at(-1)?.value || 0,
-            points: caaTrend,
-            subtitle: "Cancelamento, menor melhor",
-            className: "sparkline-warning",
-          },
-          {
-            title: "Overtime",
-            value: overtimeTrend.at(-1)?.value || 0,
-            points: overtimeTrend,
-            subtitle: "Atraso, menor melhor",
-            className: "sparkline-danger",
-          },
-        ].map((metric) => (
-          <article key={metric.title} className="metric-trend-card">
-            <TrendChartPanel
-              eyebrow={metric.title}
-              value={metric.value}
-              subtitle={metric.subtitle}
-              points={metric.points}
-              toneClass={metric.className}
-              format="percent"
-              compact
-            />
-          </article>
-        ))}
-      </section>
+      )}
 
       <EntregadoresViewToggle
         initialView={showPerformanceView ? "performance" : "entregadores"}
