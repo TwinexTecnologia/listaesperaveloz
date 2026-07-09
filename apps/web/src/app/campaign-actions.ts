@@ -522,7 +522,7 @@ export async function createTelegramCampaignAction(
 
     let totalEnviado = 0;
     let totalErro = 0;
-    const shouldIncludeButtons = modoDisparo === "individual" && buttons.length > 0;
+    const shouldIncludeButtons = modoDisparo !== "grupo_telegram" && buttons.length > 0;
 
     for (const recipient of insertedRecipients as InsertedRecipient[]) {
       if (!recipient.telegram_chat_id) {
