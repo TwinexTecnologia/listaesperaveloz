@@ -609,9 +609,14 @@ export function TelegramCampaignForm({
           })}
         </div>
 
-        <section className="campaign-card campaign-card-reference">
-          {currentStep === 1 ? (
-            <>
+        <section
+          className={
+            currentStep === 1
+              ? "campaign-card campaign-card-reference"
+              : "campaign-card campaign-card-reference campaign-step-hidden"
+          }
+        >
+          <>
               <div className="campaign-card-header">
                 <div>
                   <h3>Escolha o tipo de envio</h3>
@@ -663,11 +668,10 @@ export function TelegramCampaignForm({
                 <strong>Dica:</strong>
                 <span>Para envios em massa, recomendamos o uso de planilhas com CPF para maior assertividade.</span>
               </div>
-            </>
-          ) : null}
+          </>
+        </section>
 
-          {currentStep === 2 ? (
-            <section className="campaign-card">
+          <section className={currentStep === 2 ? "campaign-card" : "campaign-card campaign-step-hidden"}>
               <div className="campaign-card-header">
                 <div>
                   <span className="campaign-section-eyebrow">Etapa 2</span>
@@ -903,11 +907,9 @@ export function TelegramCampaignForm({
                   })}
                 </div>
               ) : null}
-            </section>
-          ) : null}
+          </section>
 
-          {currentStep === 3 ? (
-            <section className="campaign-card">
+          <section className={currentStep === 3 ? "campaign-card" : "campaign-card campaign-step-hidden"}>
               <div className="campaign-card-header">
                 <div>
                   <span className="campaign-section-eyebrow">Etapa 3</span>
@@ -1045,11 +1047,9 @@ export function TelegramCampaignForm({
                   </div>
                 ) : null}
               </div>
-            </section>
-          ) : null}
+          </section>
 
-          {currentStep === 4 ? (
-            <section className="campaign-card">
+          <section className={currentStep === 4 ? "campaign-card" : "campaign-card campaign-step-hidden"}>
               <div className="campaign-card-header">
                 <div>
                   <span className="campaign-section-eyebrow">Etapa 4</span>
@@ -1154,8 +1154,7 @@ export function TelegramCampaignForm({
                   </div>
                 </div>
               ) : null}
-            </section>
-          ) : null}
+          </section>
 
           <div className="campaign-navigation">
             {currentStep > 1 ? (
@@ -1183,7 +1182,6 @@ export function TelegramCampaignForm({
           {previewError ? (
             <p className="manual-form-feedback manual-form-feedback-error">{previewError}</p>
           ) : null}
-        </section>
       </section>
 
       {isConfirmOpen ? (
