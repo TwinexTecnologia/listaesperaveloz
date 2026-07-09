@@ -717,8 +717,8 @@ export function TelegramCampaignForm({
                     }}
                   />
                   <p className="campaign-card-copy">
-                    A planilha pode vir com colunas como {"Nome do entregador parceiro"} e {"Numero da identidade"}.
-                    O sistema usa apenas nome e CPF para cruzar com a base.
+                    A planilha pode vir com colunas como {"Nome do entregador parceiro"}, {"Numero da identidade"} e {"Nº de telefone do entregador"}.
+                    O sistema tenta primeiro CPF e, se estiver vazio ou nao encontrar na base, faz fallback pelo telefone.
                   </p>
                   <div className="campaign-toggle-row">
                     <button
