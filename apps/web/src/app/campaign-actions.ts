@@ -7,6 +7,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import {
   buildTelegramMessage,
   chunkArray,
+  getRecipientMatch,
   getWaitlistMatches,
   parseSpreadsheet,
   sanitizeDigits,
@@ -428,14 +429,13 @@ export async function createTelegramCampaignAction(
   try {
     const selectedTelegramGroups =
       modoDisparo === "grupo_telegram" ? resolveSelectedTelegramGroups(formData) : [];
-    const cpfs = importedRecipients.map((item) => item.cpf);
-    const { latestWithChat, latestAny } = await getWaitlistMatches(tenantId, cpfs);
+    const matches = await getWaitlistMatches(tenantId, importedRecipients);
 
     const totalPlanilha = modoDisparo === "grupo_telegram" ? selectedTelegramGroups.length : importedRecipients.length;
     const totalComChatId =
       modoDisparo === "grupo_telegram"
         ? selectedTelegramGroups.length
-        : importedRecipients.filter((item) => latestWithChat.has(item.cpf)).length;
+        : importedRecipients.filter((item) => Boolean(getRecipientMatch(item, matches).matchedWithChat?.telegram_chat_id)).length;
     const totalSemChatId = totalPlanilha - totalComChatId;
 
     const { data: createdCampaign, error: campaignError } = await supabaseServer
@@ -486,14 +486,13 @@ export async function createTelegramCampaignAction(
             respondido_em: null,
           }))
         : importedRecipients.map((item) => {
-            const matchedWithChat = latestWithChat.get(item.cpf);
-            const matchedAny = latestAny.get(item.cpf);
+            const { matchedWithChat, matchedAny } = getRecipientMatch(item, matches);
             const chosenMatch = matchedWithChat || matchedAny;
 
             return {
               tenant_id: tenantId,
               campaign_id: createdCampaign.id,
-              cpf: item.cpf,
+              cpf: item.cpf || chosenMatch?.cpf || item.telefone,
               nome: item.nome,
               telefone: item.telefone || chosenMatch?.telefone || null,
               hotzone: item.hotzone || chosenMatch?.praca || null,
@@ -502,7 +501,7 @@ export async function createTelegramCampaignAction(
               status_disparo: matchedWithChat?.telegram_chat_id ? "erro_envio" : "sem_chat_id",
               status_resposta: "aguardando",
               resposta: null,
-              erro: matchedWithChat?.telegram_chat_id ? "Envio ainda nao processado." : "CPF nao encontrado ou sem telegram_chat_id.",
+              erro: matchedWithChat?.telegram_chat_id ? "Envio ainda nao processado." : "CPF ou telefone nao encontrado ou sem telegram_chat_id.",
               enviado_em: null,
               respondido_em: null,
             };

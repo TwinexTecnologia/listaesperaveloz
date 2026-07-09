@@ -41,6 +41,13 @@ export type SpreadsheetPreview = {
   rows: SpreadsheetPreviewRow[];
 };
 
+export type WaitlistMatches = {
+  latestWithChatByCpf: Map<string, WaitlistMatch>;
+  latestAnyByCpf: Map<string, WaitlistMatch>;
+  latestWithChatByPhone: Map<string, WaitlistMatch>;
+  latestAnyByPhone: Map<string, WaitlistMatch>;
+};
+
 export function sanitizeDigits(value: string) {
   return value.replace(/\D/g, "");
 }
@@ -57,6 +64,10 @@ export function normalizeCpf(value: string) {
   }
 
   return digits.padStart(11, "0");
+}
+
+export function normalizePhone(value: string) {
+  return sanitizeDigits(value);
 }
 
 export function normalizeHeader(value: string) {
@@ -133,35 +144,49 @@ export async function parseSpreadsheet(file: File): Promise<ImportedRecipient[]>
 
   const imported: ImportedRecipient[] = [];
   const invalidRows: number[] = [];
-  const duplicateCpfs = new Set<string>();
-  const seenCpfs = new Set<string>();
+  const duplicateKeys = new Set<string>();
+  const seenKeys = new Set<string>();
 
   rows.forEach((row, index) => {
     const cpf = normalizeCpf(
       resolveSpreadsheetValue(row, ["cpf", "numero_da_identidade", "numero_identidade", "identidade"]),
     );
+    const telefone = normalizePhone(
+      resolveSpreadsheetValue(row, [
+        "numero_de_telefone_do_entregador",
+        "n_de_telefone_do_entregador",
+        "no_de_telefone_do_entregador",
+        "telefone_do_entregador",
+        "numero_telefone_do_entregador",
+        "telefone",
+      ]),
+    );
     const nome = resolveSpreadsheetValue(row, ["nome", "nome_completo", "nome_do_entregador_parceiro"]);
-    const rowHasAnyData = [cpf, nome].some(Boolean);
+    const rowHasAnyData = [cpf, telefone, nome].some(Boolean);
 
     if (!rowHasAnyData) {
       return;
     }
 
-    if (!cpf || cpf.length !== 11 || !nome) {
+    const validCpf = cpf.length === 11;
+    const validPhone = telefone.length >= 10;
+    const identifierKey = validCpf ? `cpf:${cpf}` : validPhone ? `telefone:${telefone}` : "";
+
+    if ((!validCpf && !validPhone) || !nome || !identifierKey) {
       invalidRows.push(index + 2);
       return;
     }
 
-    if (seenCpfs.has(cpf)) {
-      duplicateCpfs.add(cpf);
+    if (seenKeys.has(identifierKey)) {
+      duplicateKeys.add(identifierKey.replace(/^cpf:|^telefone:/, ""));
       return;
     }
 
-    seenCpfs.add(cpf);
+    seenKeys.add(identifierKey);
     imported.push({
-      cpf,
+      cpf: validCpf ? cpf : "",
       nome,
-      telefone: "",
+      telefone: validPhone ? telefone : "",
       hotzone: "",
       turno: "",
     });
@@ -169,13 +194,13 @@ export async function parseSpreadsheet(file: File): Promise<ImportedRecipient[]>
 
   if (invalidRows.length > 0) {
     throw new Error(
-      `A planilha tem linha(s) invalida(s). Use apenas nome e CPF. Confira as linhas ${invalidRows.slice(0, 8).join(", ")}.`,
+      `A planilha tem linha(s) invalida(s). Use nome e pelo menos CPF ou telefone. Confira as linhas ${invalidRows.slice(0, 8).join(", ")}.`,
     );
   }
 
-  if (duplicateCpfs.size > 0) {
+  if (duplicateKeys.size > 0) {
     throw new Error(
-      `A planilha possui CPF duplicado. Ajuste antes de enviar: ${Array.from(duplicateCpfs).slice(0, 5).join(", ")}.`,
+      `A planilha possui CPF ou telefone duplicado. Ajuste antes de enviar: ${Array.from(duplicateKeys).slice(0, 5).join(", ")}.`,
     );
   }
 
@@ -186,17 +211,26 @@ export async function parseSpreadsheet(file: File): Promise<ImportedRecipient[]>
   return imported;
 }
 
-export async function getWaitlistMatches(tenantId: string, cpfs: string[]) {
-  const latestWithChat = new Map<string, WaitlistMatch>();
-  const latestAny = new Map<string, WaitlistMatch>();
+export async function getWaitlistMatches(tenantId: string, importedRecipients: ImportedRecipient[]): Promise<WaitlistMatches> {
+  const latestWithChatByCpf = new Map<string, WaitlistMatch>();
+  const latestAnyByCpf = new Map<string, WaitlistMatch>();
+  const latestWithChatByPhone = new Map<string, WaitlistMatch>();
+  const latestAnyByPhone = new Map<string, WaitlistMatch>();
   const candidateCpfs = Array.from(
     new Set(
-      cpfs.flatMap((cpf) => {
-        const normalized = normalizeCpf(cpf);
+      importedRecipients.flatMap((recipient) => {
+        const normalized = normalizeCpf(recipient.cpf);
         const trimmed = normalized.replace(/^0+/, "");
 
         return [normalized, trimmed].filter(Boolean);
       }),
+    ),
+  );
+  const candidatePhones = Array.from(
+    new Set(
+      importedRecipients
+        .map((recipient) => normalizePhone(recipient.telefone))
+        .filter(Boolean),
     ),
   );
 
@@ -219,15 +253,15 @@ export async function getWaitlistMatches(tenantId: string, cpfs: string[]) {
         continue;
       }
 
-      if (!latestAny.has(normalizedCpf)) {
-        latestAny.set(normalizedCpf, {
+      if (!latestAnyByCpf.has(normalizedCpf)) {
+        latestAnyByCpf.set(normalizedCpf, {
           ...rawItem,
           cpf: normalizedCpf,
         });
       }
 
-      if (rawItem.telegram_chat_id !== null && !latestWithChat.has(normalizedCpf)) {
-        latestWithChat.set(normalizedCpf, {
+      if (rawItem.telegram_chat_id !== null && !latestWithChatByCpf.has(normalizedCpf)) {
+        latestWithChatByCpf.set(normalizedCpf, {
           ...rawItem,
           cpf: normalizedCpf,
         });
@@ -235,21 +269,95 @@ export async function getWaitlistMatches(tenantId: string, cpfs: string[]) {
     }
   }
 
-  return { latestWithChat, latestAny };
+  for (const phoneChunk of chunkArray(candidatePhones, 200)) {
+    const { data, error } = await supabaseServer
+      .from("waitlist_requests")
+      .select("id,cpf,nome,telefone,praca,horario_label,telegram_chat_id,created_at")
+      .eq("tenant_id", tenantId)
+      .in("telefone", phoneChunk)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    for (const rawItem of (data || []) as WaitlistMatch[]) {
+      const normalizedPhone = normalizePhone(rawItem.telefone || "");
+
+      if (!normalizedPhone) {
+        continue;
+      }
+
+      if (!latestAnyByPhone.has(normalizedPhone)) {
+        latestAnyByPhone.set(normalizedPhone, {
+          ...rawItem,
+          telefone: normalizedPhone,
+        });
+      }
+
+      if (rawItem.telegram_chat_id !== null && !latestWithChatByPhone.has(normalizedPhone)) {
+        latestWithChatByPhone.set(normalizedPhone, {
+          ...rawItem,
+          telefone: normalizedPhone,
+        });
+      }
+    }
+  }
+
+  return { latestWithChatByCpf, latestAnyByCpf, latestWithChatByPhone, latestAnyByPhone };
+}
+
+export function getRecipientMatch(
+  recipient: ImportedRecipient,
+  matches: WaitlistMatches,
+): {
+  matchedWithChat: WaitlistMatch | undefined;
+  matchedAny: WaitlistMatch | undefined;
+  matchSource: "cpf" | "telefone" | null;
+} {
+  const normalizedCpf = normalizeCpf(recipient.cpf);
+  const normalizedPhone = normalizePhone(recipient.telefone);
+
+  const matchedWithChatByCpf = normalizedCpf ? matches.latestWithChatByCpf.get(normalizedCpf) : undefined;
+  const matchedAnyByCpf = normalizedCpf ? matches.latestAnyByCpf.get(normalizedCpf) : undefined;
+
+  if (matchedWithChatByCpf || matchedAnyByCpf) {
+    return {
+      matchedWithChat: matchedWithChatByCpf,
+      matchedAny: matchedAnyByCpf,
+      matchSource: "cpf",
+    };
+  }
+
+  const matchedWithChatByPhone = normalizedPhone ? matches.latestWithChatByPhone.get(normalizedPhone) : undefined;
+  const matchedAnyByPhone = normalizedPhone ? matches.latestAnyByPhone.get(normalizedPhone) : undefined;
+
+  if (matchedWithChatByPhone || matchedAnyByPhone) {
+    return {
+      matchedWithChat: matchedWithChatByPhone,
+      matchedAny: matchedAnyByPhone,
+      matchSource: "telefone",
+    };
+  }
+
+  return {
+    matchedWithChat: undefined,
+    matchedAny: undefined,
+    matchSource: null,
+  };
 }
 
 export function buildSpreadsheetPreview(
   importedRecipients: ImportedRecipient[],
-  latestWithChat: Map<string, WaitlistMatch>,
-  latestAny: Map<string, WaitlistMatch>,
+  matches: WaitlistMatches,
 ): SpreadsheetPreview {
   const rows: SpreadsheetPreviewRow[] = importedRecipients.map((item) => {
-    const matchedWithChat = latestWithChat.get(item.cpf);
-    const matchedAny = latestAny.get(item.cpf);
+    const { matchedWithChat, matchedAny } = getRecipientMatch(item, matches);
+    const rowIdentifier = item.cpf || item.telefone;
 
     if (matchedWithChat?.telegram_chat_id) {
       return {
-        cpf: item.cpf,
+        cpf: rowIdentifier,
         nome: item.nome,
         status: "com_chat_id",
         nome_base: matchedWithChat.nome,
@@ -260,7 +368,7 @@ export function buildSpreadsheetPreview(
 
     if (matchedAny) {
       return {
-        cpf: item.cpf,
+        cpf: rowIdentifier,
         nome: item.nome,
         status: "sem_chat_id",
         nome_base: matchedAny.nome,
@@ -270,7 +378,7 @@ export function buildSpreadsheetPreview(
     }
 
     return {
-      cpf: item.cpf,
+      cpf: rowIdentifier,
       nome: item.nome,
       status: "cpf_nao_encontrado",
       nome_base: null,
