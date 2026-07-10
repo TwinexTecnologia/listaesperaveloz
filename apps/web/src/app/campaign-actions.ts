@@ -41,6 +41,12 @@ type PreparedCampaignMedia = {
   buffer: Buffer;
 };
 
+type TelegramSendOutcome = {
+  recipientId: string;
+  ok: boolean;
+  errorMessage: string | null;
+};
+
 const initialState: CampaignActionState = {
   status: "idle",
   message: "",
@@ -523,64 +529,78 @@ export async function createTelegramCampaignAction(
     let totalEnviado = 0;
     let totalErro = 0;
     const shouldIncludeButtons = modoDisparo !== "grupo_telegram" && buttons.length > 0;
+    const recipientsWithChat = (insertedRecipients as InsertedRecipient[]).filter((recipient) => Boolean(recipient.telegram_chat_id));
+    const sendChunkSize = campaignMedia ? 4 : 10;
 
-    for (const recipient of insertedRecipients as InsertedRecipient[]) {
-      if (!recipient.telegram_chat_id) {
-        continue;
-      }
+    for (const recipientChunk of chunkArray(recipientsWithChat, sendChunkSize)) {
+      const chunkResults = await Promise.all(
+        recipientChunk.map(async (recipient): Promise<TelegramSendOutcome> => {
+          try {
+            const renderedMessage =
+              modoDisparo === "grupo_telegram"
+                ? mensagem
+                : buildTelegramMessage(mensagem, {
+                    cpf: recipient.cpf,
+                    nome: recipient.nome,
+                    telefone: recipient.telefone || "",
+                    hotzone: recipient.hotzone || "",
+                    turno: recipient.turno || "",
+                  });
+            const result = await sendTelegramMessage({
+              token: telegramBotToken,
+              chatId: recipient.telegram_chat_id as number,
+              text: renderedMessage,
+              recipientId: recipient.id,
+              buttons,
+              media: campaignMedia,
+              includeButtons: shouldIncludeButtons,
+            });
 
-      try {
-        const renderedMessage =
-          modoDisparo === "grupo_telegram"
-            ? mensagem
-            : buildTelegramMessage(mensagem, {
-                cpf: recipient.cpf,
-                nome: recipient.nome,
-                telefone: recipient.telefone || "",
-                hotzone: recipient.hotzone || "",
-                turno: recipient.turno || "",
-              });
-        const result = await sendTelegramMessage({
-          token: telegramBotToken,
-          chatId: recipient.telegram_chat_id,
-          text: renderedMessage,
-          recipientId: recipient.id,
-          buttons,
-          media: campaignMedia,
-          includeButtons: shouldIncludeButtons,
-        });
+            if (result.ok) {
+              return {
+                recipientId: recipient.id,
+                ok: true,
+                errorMessage: null,
+              };
+            }
 
-        if (result.ok) {
-          totalEnviado += 1;
-          await supabaseServer
+            return {
+              recipientId: recipient.id,
+              ok: false,
+              errorMessage: `Telegram ${result.status}: ${result.body || "sem retorno"}`,
+            };
+          } catch (error) {
+            return {
+              recipientId: recipient.id,
+              ok: false,
+              errorMessage: error instanceof Error ? error.message : "Falha inesperada ao enviar via Telegram.",
+            };
+          }
+        }),
+      );
+
+      totalEnviado += chunkResults.filter((result) => result.ok).length;
+      totalErro += chunkResults.filter((result) => !result.ok).length;
+
+      await Promise.all(
+        chunkResults.map((result) =>
+          supabaseServer
             .from("telegram_campaign_recipients")
-            .update({
-              status_disparo: "enviado",
-              erro: null,
-              enviado_em: new Date().toISOString(),
-            })
-            .eq("id", recipient.id);
-          continue;
-        }
-
-        totalErro += 1;
-        await supabaseServer
-          .from("telegram_campaign_recipients")
-          .update({
-            status_disparo: "erro_envio",
-            erro: `Telegram ${result.status}: ${result.body || "sem retorno"}`,
-          })
-          .eq("id", recipient.id);
-      } catch (error) {
-        totalErro += 1;
-        await supabaseServer
-          .from("telegram_campaign_recipients")
-          .update({
-            status_disparo: "erro_envio",
-            erro: error instanceof Error ? error.message : "Falha inesperada ao enviar via Telegram.",
-          })
-          .eq("id", recipient.id);
-      }
+            .update(
+              result.ok
+                ? {
+                    status_disparo: "enviado",
+                    erro: null,
+                    enviado_em: new Date().toISOString(),
+                  }
+                : {
+                    status_disparo: "erro_envio",
+                    erro: result.errorMessage,
+                  },
+            )
+            .eq("id", result.recipientId),
+        ),
+      );
     }
 
     const { error: updateCampaignError } = await supabaseServer
